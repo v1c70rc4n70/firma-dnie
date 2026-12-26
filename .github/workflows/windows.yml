@@ -1,0 +1,158 @@
+name: windows
+on:
+  push:
+    branches: [main, "windows*"]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  construir:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y nsis shellcheck && pipx install uv==0.12.5
+      - run: shellcheck windows/construir.sh
+      - run: |
+          V="${GITHUB_REF_NAME#v}"; case "$GITHUB_REF" in refs/tags/v*) ;; *) V=0.0.0 ;; esac; windows/construir.sh "$V"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: instalador
+          path: windows/salida/FirmaDNIe-Instalador.exe*
+          if-no-files-found: error
+
+  probar:
+    needs: construir
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DESTINO: ${{ github.workspace }}\instalado
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: instalador
+      - name: Instalar en silencio
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process .\FirmaDNIe-Instalador.exe -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode) { throw "código $($p.ExitCode)" }
+          $d = "$env:LOCALAPPDATA\Programs\Firma DNIe"
+          foreach ($f in "$d\python\pythonw.exe", "$d\app\firma_dnie\tarjeta.py", "$d\Desinstalar.exe", "$([Environment]::GetFolderPath('Desktop'))\Firma DNIe.lnk") {
+            if (-not (Test-Path $f)) { throw "falta $f" }
+          }
+          "DESTINO=$d" >> $env:GITHUB_ENV
+      - name: Pruebas con DNI simulado, usando lo instalado
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          $t = "$env:RUNNER_TEMP\p"; mkdir $t | Out-Null
+          Invoke-WebRequest https://github.com/disig/SoftHSM2-for-Windows/releases/download/v2.5.0/SoftHSM2-2.5.0-portable.zip -OutFile $t\s.zip
+          if ((Get-FileHash $t\s.zip).Hash -ne '85273BCC1A6B90E877F7BB4F7E90221D57103D8F5241D154A79DD730A135B910') { throw 'huella de SoftHSM' }
+          Expand-Archive $t\s.zip $t
+          python -m pip install -q --target $t\pytest pytest==9.2.0
+          Copy-Item -Recurse tests $t\tests
+          $env:SOFTHSM2_LIB = "$t\SoftHSM2\lib\softhsm2-x64.dll"; $env:SOFTHSM2_UTIL = "$t\SoftHSM2\bin\softhsm2-util.exe"
+          $env:SOFTHSM2_UTIL_LIB = "$t\SoftHSM2\lib\softhsm2.dll"
+          $env:PATH += ";$t\SoftHSM2\lib"
+          Set-Location $t
+          & "$env:DESTINO\python\python.exe" -c "import sys; sys.path.append(r'$t\pytest'); import firma_dnie, pytest; print(firma_dnie.__file__); sys.exit(pytest.main(['-q', 'tests']))"
+      - name: Abrir como desde el icono
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $a = Start-Process "$env:DESTINO\python\pythonw.exe" -ArgumentList '-m', 'firma_dnie' -PassThru
+          $c = $null
+          foreach ($i in 1..40) { $c = Get-NetTCPConnection -OwningProcess $a.Id -State Listen -ErrorAction SilentlyContinue; if ($c) { break }; Start-Sleep -Milliseconds 500 }
+          if (-not $c) { throw 'no escucha' }
+          if ($c.LocalAddress -ne '127.0.0.1') { throw "escucha en $($c.LocalAddress)" }
+          $r = Invoke-WebRequest "http://localhost:$($c.LocalPort)/"
+          if ($r.Content -notmatch '<title>Firma DNIe') { throw 'página inesperada' }
+          Stop-Process $a.Id
+      - name: Desinstalar sin dejar restos
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Start-Process "$env:DESTINO\Desinstalar.exe" -ArgumentList '/S' -Wait
+          foreach ($i in 1..40) { if (-not (Test-Path $env:DESTINO)) { break }; Start-Sleep -Milliseconds 500 }
+          if (Test-Path $env:DESTINO) { Get-ChildItem -Recurse $env:DESTINO | Select-Object -First 20; throw 'quedan archivos' }
+
+  controlador:
+    needs: construir
+    runs-on: windows-2025
+    continue-on-error: true # depende de la web de la FNMT
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: instalador
+      - run: |
+          Start-Process .\FirmaDNIe-Instalador.exe -ArgumentList '/S' -Wait
+          "DESTINO=$env:LOCALAPPDATA\Programs\Firma DNIe" >> $env:GITHUB_ENV
+      - name: Controlador real de la FNMT
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = "$env:RUNNER_TEMP\oficiales"; mkdir $d | Out-Null
+          $lineas = [regex]::Matches((Get-Content windows\instalador.nsi -Raw), 'insertmacro OFICIAL (\S+) "[^"]+" "([^"]+)" "([^"]+)" "([^"]+)"')
+          if ($lineas.Count -ne 3) { throw 'faltan programas oficiales' }
+          $malos = @()
+          foreach ($l in $lineas) {
+            foreach ($intento in 1, 2) {
+              powershell -NoProfile -ExecutionPolicy Bypass -File windows\oficial.ps1 $l.Groups[2].Value $l.Groups[3].Value $d
+              if (-not $LASTEXITCODE) { break }
+            }
+            if ($LASTEXITCODE -or -not (Test-Path "$d\$($l.Groups[4].Value)")) { $malos += $l.Groups[1].Value; Write-Output "NO PASA ($LASTEXITCODE): $($l.Groups[4].Value)"; continue }
+            Write-Output "auténtico: $($l.Groups[4].Value)"
+          }
+          # Un archivo que no es el esperado, o sin la firma esperada, no debe quedarse
+          foreach ($c in ('0' * 64), "firmante:$('0' * 64)", $lineas[0].Groups[3].Value) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File windows\oficial.ps1 https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip $c $d
+            if ($LASTEXITCODE -ne 3 -or (Test-Path "$d\python-3.13.14-embed-amd64.zip")) { throw "aceptó un archivo malo con $c" }
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File windows\oficial.ps1 https://www.python.org/ftp/python/3.13.14/python-3.13.14-amd64.exe $lineas[0].Groups[3].Value $d
+          if ($LASTEXITCODE -ne 3) { throw 'aceptó la firma de otro fabricante' }
+          $f = "$d\$($lineas[0].Groups[4].Value)"
+          # Solo en esta máquina de usar y tirar: evita la ventana que pregunta si confías en el fabricante del controlador
+          $a = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine'); $a.Open('ReadWrite'); $a.Add((Get-AuthenticodeSignature $f).SignerCertificate); $a.Close()
+          $p = Start-Process $f -ArgumentList '/silent' -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill(); Write-Output 'el instalador no terminó' } else { Write-Output "instalador: código $($p.ExitCode)" }
+          Get-Service SCardSvr | Format-Table Name, Status, StartType
+          Start-Service SCardSvr -ErrorAction Continue
+          Get-ChildItem C:\Windows\System32 -Filter '*P11*.dll' | Format-Table Name, Length
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
+          & "$env:DESTINO\python\python.exe" -W ignore -c "import traceback; from firma_dnie import tarjeta as t; print([m for m in t.MODULOS if t.Path(m).exists()])
+          try: t._modulo()
+          except Exception: traceback.print_exc()
+          print(t.estado())"
+          & "$env:DESTINO\python\python.exe" -W ignore -c "import sys; from firma_dnie import tarjeta as t; sys.exit(t.estado()['codigo'] != 'sin_lector')"
+          if ($LASTEXITCODE) { throw 'el controlador no responde como se espera sin lector' }
+          if ($malos) { throw "no pasan: $malos" }
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: probar
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: instalador
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: FirmaDNIe-Instalador.exe
+      - run: |
+          gh release create "$GITHUB_REF_NAME" FirmaDNIe-Instalador.exe FirmaDNIe-Instalador.exe.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Firma DNIe $GITHUB_REF_NAME (beta)" --notes "Instalador para Windows 10 y 11 de 64 bits. Beta: probado con un DNI simulado, falta confirmarlo con un DNIe físico."
+        env:
+          GH_TOKEN: ${{ github.token }}

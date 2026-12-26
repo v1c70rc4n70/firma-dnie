@@ -1,0 +1,5 @@
+windows/salida/
+.venv/
+.entorno/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,43 @@
+name: pruebas
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y softhsm2 desktop-file-utils shellcheck && sudo chmod -R a+rX /etc/softhsm /var/lib/softhsm
+      - run: shellcheck instalar.sh
+      - run: ./instalar.sh --sin-controlador && desktop-file-validate ~/.local/share/applications/firma-dnie.desktop
+      - run: .entorno/bin/pip install --quiet pytest==9.2.0
+      - run: .entorno/bin/python -m pytest -q
+
+  otros-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - imagen: fedora:latest
+            preparar: dnf install -y -q sudo python3
+          - imagen: opensuse/tumbleweed
+            preparar: zypper -q -n install sudo python313
+    runs-on: ubuntu-24.04
+    continue-on-error: true # depende de la web de la FNMT
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Instalar con el controlador real
+        env:
+          IMAGEN: ${{ matrix.imagen }}
+          PREPARAR: ${{ matrix.preparar }}
+        run: |
+          docker run --rm -e PREPARAR -v "$PWD:/src:ro" "$IMAGEN" sh -ec '
+            $PREPARAR
+            ln -s /bin/true /usr/local/bin/systemctl # en un contenedor no hay systemd
+            cp -r /src /app; cd /app; PATH="/usr/local/bin:$PATH" ./instalar.sh
+            .entorno/bin/python -W ignore -c "import sys; from firma_dnie import tarjeta as t; e = t.estado(); print(e); sys.exit(e[\"codigo\"] != \"sin_lector\")"'

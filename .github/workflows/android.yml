@@ -1,0 +1,32 @@
+name: android
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: ./instalar.sh --sin-controlador
+      - name: Pruebas y APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          cd android && ./gradlew --console=plain :app:testDebugUnitTest :app:assembleDebug
+      - run: .entorno/bin/python android/comprobar_firmas.py
+      - name: Sin permiso de Internet
+        run: |
+          permisos=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)aapt2" dump permissions android/app/build/outputs/apk/debug/app-debug.apk)
+          echo "$permisos"
+          ! grep -q 'android.permission.INTERNET' <<< "$permisos"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: firma-dnie-android-pruebas
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

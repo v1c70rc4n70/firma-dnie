@@ -1,0 +1,7 @@
+<resources>
+    <style name="Tema" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fondo</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <color name="fondo">#e3f1f4</color>
+</resources>

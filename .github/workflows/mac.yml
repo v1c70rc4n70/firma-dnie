@@ -1,0 +1,33 @@
+name: mac
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: brew install softhsm python@3.13
+      - run: ./instalar.sh --sin-controlador
+      - run: .entorno/bin/pip install --quiet pytest==9.2.0 && .entorno/bin/python -m pytest -q
+      - name: Abrir como desde el icono
+        run: |
+          plutil -lint "$HOME/Applications/Firma DNIe.app/Contents/Info.plist"
+          open "$HOME/Applications/Firma DNIe.app"
+          for _ in $(seq 30); do
+            p=$(lsof -nP -iTCP@127.0.0.1 -sTCP:LISTEN -a -c /ython/ | awk 'NR==2 {sub(/.*:/, "", $9); print $9}')
+            [ -n "$p" ] && break; sleep 1
+          done
+          [ -n "$p" ] || { ps ax | grep -i firma_dnie; lsof -nP -iTCP -sTCP:LISTEN; exit 1; }
+          curl -fsS "http://localhost:$p/" | grep '<title>Firma DNIe'
+      - name: Controlador real de la FNMT
+        continue-on-error: true # depende de la web de la FNMT
+        run: |
+          ./instalar.sh
+          .entorno/bin/python -W ignore -c "import sys; from firma_dnie import tarjeta as t; e = t.estado(); print(e); sys.exit(e['codigo'] != 'sin_lector')"

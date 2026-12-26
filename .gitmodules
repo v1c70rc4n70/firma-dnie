@@ -1,0 +1,3 @@
+[submodule "android/jmulticard-fuente"]
+	path = android/jmulticard-fuente
+	url = https://github.com/ctt-gob-es/jmulticard

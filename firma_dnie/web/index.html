@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16233b">
+<title>Firma DNIe</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+<script src="pdf_imagen.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="marca-app">
+    <span class="bandera-viva" aria-hidden="true"><i></i><i></i><i></i></span>
+    <h1>Firma DNIe</h1>
+  </div>
+  <nav aria-label="Secciones">
+    <button data-vista="firmar" aria-current="page"><span aria-hidden="true">✍</span> Firmar</button>
+    <button data-vista="escanear"><span aria-hidden="true">▧</span> Foto a PDF</button>
+    <button data-vista="comprobar"><span aria-hidden="true">▣</span> Comprobar</button>
+    <button data-vista="claves"><span aria-hidden="true">🔑</span> Claves</button>
+    <button data-vista="tramites"><span aria-hidden="true">⌂</span> Trámites</button>
+    <button data-vista="pin"><span aria-hidden="true">◉</span> Seguridad</button>
+    <button data-vista="detalles"><span aria-hidden="true">☷</span> Actividad</button>
+    <button data-vista="ayuda"><span aria-hidden="true">?</span> Ayuda</button>
+  </nav>
+</header>
+
+<main>
+  <aside id="dispositivo" data-estado="buscando">
+    <div class="lector" aria-hidden="true">
+      <div class="dni"><i class="chip"></i><i class="foto"></i><i class="linea"></i><i class="linea corta"></i></div>
+      <div class="ranura"><i class="luz"></i></div>
+    </div>
+    <p id="estado" role="status">Buscando el lector…</p>
+    <label id="elegir-tarjeta" hidden>Tarjeta que vas a usar
+      <select id="tarjeta"></select>
+    </label>
+    <p id="aviso-pin" class="aviso" hidden></p>
+    <ul class="garantias">
+      <li>Tu clave nunca sale del chip</li>
+      <li>El PIN no se guarda</li>
+      <li>El documento se queda en este equipo</li>
+    </ul>
+  </aside>
+
+  <section id="firmar">
+    <h2>Firma un documento</h2>
+    <p class="nota">Versión de pruebas: todavía no se ha comprobado con un DNI real. No la uses para nada con plazo.</p>
+    <label class="soltar" id="soltar">
+      <input type="file" id="archivo" accept="application/pdf,.pdf">
+      <strong>Elige un PDF</strong><span>o arrástralo aquí</span>
+    </label>
+    <div id="paso-firma" hidden>
+      <div class="doc"><strong id="doc-nombre"></strong><button type="button" class="enlace" id="otro">Elegir otro</button></div>
+      <ul id="doc-avisos" class="avisos"></ul>
+      <iframe id="visor" title="Documento que vas a firmar"></iframe>
+      <details><summary>Datos técnicos del documento</summary><div id="doc-tecnico"></div></details>
+      <form id="form-firma" autocomplete="off">
+        <label class="marca"><input type="checkbox" id="leido" required> He leído el documento y quiero firmarlo</label>
+        <label class="marca peligro" data-ultimo hidden><input type="checkbox"> Entiendo que es mi último intento de PIN</label>
+        <p id="pin-externo" class="nota" hidden>Este lector pide el PIN por su cuenta: escríbelo ahí cuando lo diga.</p>
+        <label id="caja-pin">PIN del DNI <input type="password" id="pin-firma" autocomplete="one-time-code" minlength="4" maxlength="16" required></label>
+        <button class="principal" id="boton-firmar">Firmar documento</button>
+        <p class="nota">Tu firma con DNIe vale lo mismo que la de tu puño y letra. Si alguien te mete prisa para firmar, para y consúltalo.</p>
+      </form>
+    </div>
+    <p id="error-firma" class="error" role="alert"></p>
+    <div id="hecho" hidden>
+      <h3>Documento firmado</h3>
+      <div id="hecho-firmas"></div>
+      <a class="principal" id="descargar">Guardar PDF firmado</a>
+      <button type="button" class="enlace" id="nuevo">Firmar otro documento</button>
+    </div>
+  </section>
+
+  <section id="escanear" hidden>
+    <h2>Convierte fotos en un PDF</h2>
+    <p>Fotografía documentos en papel, revisa el resultado y crea un PDF en este dispositivo. Las fotos no salen de aquí. No reconoce el texto ni comprueba lo que dice.</p>
+    <label class="soltar" id="soltar-fotos">
+      <input type="file" id="fotos-documento" accept="image/*" capture="environment" multiple>
+      <strong>Añadir fotos del documento</strong>
+      <span>Usa la cámara o elige imágenes. Hasta 20 páginas por PDF.</span>
+    </label>
+    <p class="nota">Consejo: coloca el papel sobre una superficie plana, con buena luz y las cuatro esquinas visibles. No fotografíes tu DNI.</p>
+    <p id="estado-escaneo" class="veredicto" role="status">Te aviso si una foto parece oscura o borrosa, pero revisa tú cada página.</p>
+    <p id="error-escaneo" class="error" role="alert"></p>
+    <ol id="paginas-escaneo" class="paginas-escaneo" aria-label="Páginas del PDF"></ol>
+    <div class="acciones-escaneo">
+      <button type="button" class="principal" id="crear-pdf" disabled>Crear PDF</button>
+      <a id="descargar-pdf-escaneado" class="principal" hidden>Descargar PDF</a>
+      <button type="button" class="principal" id="firmar-pdf-escaneado" hidden>Continuar para firmar</button>
+      <button type="button" class="enlace" id="vaciar-escaneo" disabled>Quitar todas las páginas</button>
+    </div>
+    <p class="nota">Crear el PDF no lo firma ni lo convierte en documento oficial. Pulsa «Continuar para firmar» si quieres firmarlo con tu DNI y el lector.</p>
+  </section>
+
+  <section id="comprobar" hidden>
+    <h2>Comprueba quién ha firmado un PDF</h2>
+    <label class="soltar"><input type="file" id="archivo-comprobar" accept="application/pdf,.pdf">
+      <strong>Elige un PDF firmado</strong><span id="nombre-comprobar">o arrástralo aquí</span></label>
+    <label class="marca"><input type="checkbox" id="en-linea"> Preguntar por Internet a la Policía si el DNI está anulado</label>
+    <p id="error-comprobar" class="error" role="alert"></p>
+    <div id="firmas" aria-live="polite"></div>
+    <h2 class="segundo">Comprueba un código QR</h2>
+    <p>Muchos documentos oficiales en papel llevan un QR para verificarlos. Mira aquí si lleva a una web oficial antes de abrirlo.</p>
+    <div class="fila">
+      <button type="button" class="principal" id="qr-camara">Usar la cámara</button>
+      <label class="boton-archivo">Elegir una foto<input type="file" id="qr-imagen" accept="image/*"></label>
+    </div>
+    <video id="video" playsinline muted hidden></video>
+    <p id="error-qr" class="error" role="alert"></p>
+    <div id="qr-resultado" aria-live="polite"></div>
+  </section>
+
+  <section id="claves" hidden>
+    <h2>Consigue tus claves</h2>
+    <p>Empieza por el PIN del DNI: con él ya puedes firmar, y sacas las otras dos desde casa. Todo se hace en webs oficiales y siempre lo haces tú.</p>
+    <h3>1. PIN del DNI</h3>
+    <p>Te lo dieron en un sobre cerrado al hacerte el DNI. Si no lo tienes, está bloqueado o los certificados han caducado:</p>
+    <ol>
+      <li>Ve con tu DNI a una oficina donde lo expidan. Para esto no hace falta cita.</li>
+      <li>En la máquina de actualización, mete el DNI y pulsa «He olvidado mi contraseña».</li>
+      <li>Pon el dedo que te indique y elige un PIN de 12 a 16 caracteres. Aprovecha para pulsar «Renovar certificados».</li>
+    </ol>
+    <p><a href="https://www.dnielectronico.es/PortalDNIe/PRF1_Cons02.action?pag=REF_330&amp;id_menu=17" target="_blank" rel="noopener noreferrer">Instrucciones de la Policía</a></p>
+    <h3>2. Cl@ve, para entrar en las webs públicas con el móvil</h3>
+    <p>Ten a mano el DNI, su número de soporte y tu móvil.</p>
+    <ol>
+      <li>Abre el registro de Cl@ve y elige «con certificado electrónico o DNIe».</li>
+      <li>Identifícate con tu DNI en el lector y su PIN.</li>
+      <li>Escribe el número de soporte, tu móvil y tu correo. Quedas registrado en el nivel avanzado.</li>
+    </ol>
+    <p><a href="https://clave.gob.es/registro/como-puedo-registrarme" target="_blank" rel="noopener noreferrer">Registrarme en Cl@ve</a></p>
+    <p class="nota">¿Sin lector? La app Cl@ve te registra con un vídeo: nivel básico primero, y avanzado cuando lo revisa un empleado público.</p>
+    <div class="aviso">
+      <strong>Cl@ve en Android no es un certificado para firmar.</strong>
+      <p>En una sede electrónica compatible, elige el acceso Cl@ve y confirma la solicitud en la app oficial Cl@ve. Esta aplicación no recibe tu contraseña ni tus códigos. Cl@ve sirve para identificarte; para firmar un PDF aquí hace falta tu DNI.</p>
+    </div>
+    <h3>3. Certificado digital de la FNMT, para no depender del lector</h3>
+    <p>El certificado lo emite la FNMT: esta aplicación no puede crearlo ni recuperar sus claves por ti. Sigue el proceso y los requisitos vigentes de la sede oficial; no envíes aquí tu DNI, códigos ni archivos de certificado.</p>
+    <ol>
+      <li>Instala el programa que pide la FNMT en «Configuración previa».</li>
+      <li>Solicita el certificado con tu DNI en el lector. Te llega un código por correo.</li>
+      <li>Descárgalo siguiendo las instrucciones de la FNMT y guarda una copia de seguridad protegida solo si el sistema permite exportar la clave privada.</li>
+    </ol>
+    <p><a href="https://www.sede.fnmt.gob.es/certificados/persona-fisica/obtener-certificado-con-dnie" target="_blank" rel="noopener noreferrer">Pedir el certificado con DNIe</a></p>
+    <p class="nota">¿Sin lector? <a href="https://www.sede.fnmt.gob.es/certificados/persona-fisica/obtener-certificado-video-identificacion" target="_blank" rel="noopener noreferrer">Por vídeo</a>: 2,99 € más impuestos y unas 48 horas hábiles.</p>
+    <h2 class="segundo">Usa tus claves en otro dispositivo</h2>
+    <p>Elige el tipo de clave: no todas se trasladan de la misma manera. Firma DNIe nunca recibe ni copia tus claves privadas.</p>
+    <div class="traspaso-claves">
+      <article>
+        <h3>DNI electrónico</h3>
+        <p>La clave privada está dentro del chip y no se exporta. Para usarla en otro sitio, lleva el DNI: en un ordenador necesitas un lector USB y el controlador oficial de la FNMT; en un Android con NFC basta con apoyarlo.</p>
+      </article>
+      <article>
+        <h3>Cl@ve</h3>
+        <p>Tu identidad no se transfiere copiando una contraseña. Instala la app oficial Cl@ve en el nuevo móvil y sigue su proceso oficial de activación. No compartas códigos SMS ni claves con nadie.</p>
+        <a href="https://clave.gob.es/" target="_blank" rel="noopener noreferrer">Ayuda oficial de Cl@ve</a>
+      </article>
+      <article>
+        <h3>Certificado FNMT instalado</h3>
+        <p>Si tu sistema permite exportarlo con clave privada, crea una copia de seguridad protegida con una contraseña única y robusta e impórtala desde el gestor de certificados del otro dispositivo. Si la clave no es exportable, solicita un certificado nuevo.</p>
+        <p class="aviso">No envíes el archivo por correo, mensajería o almacenamiento compartido. No subas aquí el certificado, su contraseña ni una foto de tu DNI.</p>
+        <a href="https://www.sede.fnmt.gob.es/" target="_blank" rel="noopener noreferrer">Ayuda oficial de la FNMT</a>
+      </article>
+      <article>
+        <h3>Huella, cara y PIN del equipo</h3>
+        <p>Se configuran por separado en cada dispositivo y nunca se copian entre equipos. La huella o la cara del sensor no se guardan en esta app.</p>
+      </article>
+    </div>
+    <h3>Que no te engañen</h3>
+    <p>No le des a nadie tu PIN, tu número de soporte ni los códigos que te lleguen al móvil, aunque diga ser del banco o de la Policía. No dejes que otra persona saque tus claves por ti.</p>
+  </section>
+
+  <section id="tramites" hidden>
+    <div class="portada-movil">
+      <span class="bandera-es bandera-animada" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div><p class="sobrelinea">SERVICIOS PÚBLICOS</p><h2>Webs oficiales,<br>más fáciles de encontrar.</h2></div>
+      <p>Enlaces a servicios públicos de España. Esta app no es oficial.</p>
+    </div>
+    <p>Elige una comunidad en el mapa o busca un organismo. Los enlaces abren su sede oficial; consultas, pagos y datos personales se gestionan allí, no en esta aplicación.</p>
+    <div class="etiquetas" aria-label="Accesos rápidos">
+      <button type="button" class="etiqueta" data-busqueda="hacienda">Hacienda</button>
+      <button type="button" class="etiqueta" data-busqueda="coche">Coche y multas</button>
+      <button type="button" class="etiqueta" data-busqueda="dni">DNI y pasaporte</button>
+      <button type="button" class="etiqueta" data-busqueda="salud">Salud</button>
+      <button type="button" class="etiqueta" data-busqueda="justicia">Justicia</button>
+      <button type="button" class="etiqueta" data-busqueda="trabajo">Trabajo</button>
+      <button type="button" class="etiqueta" data-busqueda="alertas">Avisos</button>
+    </div>
+    <h3>Mapa de comunidades autónomas</h3>
+    <p class="nota">Esquema de navegación, no mapa geográfico a escala. Selecciona una comunidad para ver sus portales oficiales.</p>
+    <div id="mapa-espana" class="mapa-espana" role="group" aria-label="Comunidades y ciudades autónomas de España"></div>
+    <p id="mapa-seleccion" class="nota" aria-live="polite">Selecciona una comunidad o busca un servicio.</p>
+    <form id="form-buscar">
+      <label>Buscar organismos y servicios públicos <input type="search" id="buscar" maxlength="80" placeholder="Hacienda, sanidad, policía, Galicia…"></label>
+      <button class="principal" id="buscar-organismos" type="button">Buscar en los organismos</button>
+    </form>
+    <form id="form-buscar-datos">
+      <label>Buscar datos abiertos <input type="search" id="buscar-datos" minlength="3" maxlength="80" placeholder="Presupuestos, transporte…"></label>
+      <button class="principal" id="boton-buscar">Buscar en datos.gob.es</button>
+      <p class="nota">Esta búsqueda consulta datos.gob.es. No escribas datos personales.</p>
+    </form>
+    <p id="error-buscar" class="error" role="alert"></p>
+    <ul id="fichas" class="enlaces" aria-live="polite"></ul>
+    <h3>Organismos por nombre o comunidad</h3>
+    <ul id="lista-organismos" class="enlaces" aria-live="polite"></ul>
+    <details class="historial">
+      <summary>Consultas recientes en esta sesión <span id="contador-historial">0</span></summary>
+      <p class="nota">Solo se guarda temporalmente en esta pestaña. No incluye números de expediente ni datos de los formularios oficiales.</p>
+      <ol id="historial-consultas" aria-live="polite"></ol>
+    </details>
+    <div id="lista-tramites">
+    <h3>Todo en un sitio</h3>
+    <ul class="enlaces">
+      <li><a href="https://carpetaciudadana.gob.es/" target="_blank" rel="noopener noreferrer">Mi Carpeta Ciudadana</a><span>Tus datos, expedientes, citas y certificados</span></li>
+      <li><a href="https://dehu.redsara.es/" target="_blank" rel="noopener noreferrer">Notificaciones oficiales (DEHú)</a><span>Avisos y cartas de las administraciones</span></li>
+      <li><a href="https://valide.redsara.es/" target="_blank" rel="noopener noreferrer">Comprobar firmas (VALIDe)</a><span>Validador oficial de firmas y certificados</span></li>
+    </ul>
+    <h3>DNI y pasaporte</h3>
+    <ul class="enlaces">
+      <li><a href="https://www.citapreviadnie.es/" target="_blank" rel="noopener noreferrer">Cita para DNI o pasaporte</a><span>Pedir, cambiar o anular cita</span></li>
+      <li><a href="https://www.midni.gob.es/" target="_blank" rel="noopener noreferrer">DNI en el móvil (MiDNI)</a><span>Activarlo y comprobar códigos QR</span></li>
+      <li><a href="https://sede.policia.gob.es/" target="_blank" rel="noopener noreferrer">Sede de la Policía</a><span>Todos sus trámites</span></li>
+    </ul>
+    <h3>Antecedentes y denuncias</h3>
+    <ul class="enlaces">
+      <li><a href="https://sede.mjusticia.gob.es/es/tramites/certificado-antecedentes" target="_blank" rel="noopener noreferrer">Antecedentes penales</a><span>Certificado oficial del Ministerio de Justicia</span></li>
+      <li><a href="https://sede.mjusticia.gob.es/tramites/solicitud-cancelacion" target="_blank" rel="noopener noreferrer">Cancelar antecedentes penales</a><span>Solicitud y estado</span></li>
+      <li><a href="https://sede.mjusticia.gob.es/es/tramites/certificado-registro-central" target="_blank" rel="noopener noreferrer">Certificado de delitos sexuales</a><span>El que piden para trabajar con menores</span></li>
+      <li><a href="https://sede.policia.gob.es/portalCiudadano/_es/tramites_ciudadania_antecedentespoliciales.php" target="_blank" rel="noopener noreferrer">Antecedentes policiales</a><span>Ver los tuyos o pedir que los borren</span></li>
+      <li><a href="https://denuncias.policia.es/" target="_blank" rel="noopener noreferrer">Poner una denuncia</a><span>Oficina virtual de la Policía</span></li>
+    </ul>
+    <h3>Impuestos y casa</h3>
+    <ul class="enlaces">
+      <li><a href="https://sede.agenciatributaria.gob.es/" target="_blank" rel="noopener noreferrer">Agencia Tributaria</a><span>Renta, impuestos y certificados</span></li>
+      <li><a href="https://sede.agenciatributaria.gob.es/Sede/deudas-apremios-embargos-subastas.html" target="_blank" rel="noopener noreferrer">Deudas y embargos</a><span>Consultar, pagar o aplazar</span></li>
+      <li><a href="https://www.sedecatastro.gob.es/" target="_blank" rel="noopener noreferrer">Catastro</a><span>Tus inmuebles y certificados catastrales</span></li>
+    </ul>
+    <h3>Coche, ITV y multas</h3>
+    <ul class="enlaces">
+      <li><a href="https://sede.dgt.gob.es/es/multas/" target="_blank" rel="noopener noreferrer">Multas de la DGT</a><span>Consultar, pagar o recurrir</span></li>
+      <li><a href="https://sede.dgt.gob.es/es/permisos-de-conducir/permiso-por-puntos/consulta-de-puntos/" target="_blank" rel="noopener noreferrer">Puntos del carné</a><span>Saldo y justificante</span></li>
+      <li><a href="https://sede.dgt.gob.es/es/" target="_blank" rel="noopener noreferrer">Sede de la DGT</a><span>Permiso de conducir y vehículos</span></li>
+      <li><a href="https://sede.dgt.gob.es/es/vehiculos/informacion-de-vehiculos/" target="_blank" rel="noopener noreferrer">ITV y datos de tu coche</a><span>Caducidad de la ITV y seguro, también en la app miDGT</span></li>
+      <li><a href="https://sede.dgt.gob.es/es/vehiculos/informacion-de-vehiculos/informe-de-un-vehiculo/" target="_blank" rel="noopener noreferrer">Informe de un vehículo</a><span>Historial de ITV, kilómetros y cargas antes de comprar</span></li>
+    </ul>
+    <h3>Seguros</h3>
+    <ul class="enlaces">
+      <li><a href="https://www.consorseguros.es/ambitos-de-actividad/seguros-de-automoviles/fiva" target="_blank" rel="noopener noreferrer">Seguro de un coche (FIVA)</a><span>Fichero oficial de vehículos asegurados</span></li>
+      <li><a href="https://sede.mjusticia.gob.es/tramites/certificado-contratos-seguro" target="_blank" rel="noopener noreferrer">Seguros de vida de un fallecido</a><span>Saber si tenía alguno y con qué compañía</span></li>
+      <li><a href="https://www.sededgsfp.gob.es/es/Paginas/inicio.aspx" target="_blank" rel="noopener noreferrer">Dirección General de Seguros</a><span>Sede del organismo que supervisa a las aseguradoras</span></li>
+    </ul>
+    <h3>Trabajo y pensiones</h3>
+    <ul class="enlaces">
+      <li><a href="https://portal.seg-social.gob.es/" target="_blank" rel="noopener noreferrer">Seguridad Social (Importass)</a><span>Vida laboral y cotizaciones</span></li>
+      <li><a href="https://sede.sepe.gob.es/" target="_blank" rel="noopener noreferrer">SEPE</a><span>Paro y prestaciones</span></li>
+    </ul>
+    <h3>Salud</h3>
+    <ul class="enlaces">
+      <li><a href="https://www.sanidad.gob.es/areas/saludDigital/historiaClinicaSNS/CarpetaCiudadana.htm" target="_blank" rel="noopener noreferrer">Historia clínica</a><span>Informes de cualquier comunidad, desde Carpeta Ciudadana</span></li>
+    </ul>
+    <p>Citas médicas y tu historial completo, en tu comunidad:</p>
+    <ul class="comunidades">
+      <li><a href="https://www.sspa.juntadeandalucia.es/servicioandaluzdesalud/clicsalud/" target="_blank" rel="noopener noreferrer">Andalucía</a></li>
+      <li><a href="https://www.saludinforma.es/" target="_blank" rel="noopener noreferrer">Aragón</a></li>
+      <li><a href="https://www.astursalud.es/" target="_blank" rel="noopener noreferrer">Asturias</a></li>
+      <li><a href="https://www3.gobiernodecanarias.org/sanidad/scs/" target="_blank" rel="noopener noreferrer">Canarias</a></li>
+      <li><a href="https://www.scsalud.es/" target="_blank" rel="noopener noreferrer">Cantabria</a></li>
+      <li><a href="https://sanidad.castillalamancha.es/" target="_blank" rel="noopener noreferrer">Castilla-La Mancha</a></li>
+      <li><a href="https://www.saludcastillayleon.es/" target="_blank" rel="noopener noreferrer">Castilla y León</a></li>
+      <li><a href="https://lamevasalut.gencat.cat/" target="_blank" rel="noopener noreferrer">Cataluña</a></li>
+      <li><a href="https://ingesa.sanidad.gob.es/" target="_blank" rel="noopener noreferrer">Ceuta y Melilla</a></li>
+      <li><a href="https://www.san.gva.es/" target="_blank" rel="noopener noreferrer">Comunitat Valenciana</a></li>
+      <li><a href="https://saludextremadura.ses.es/" target="_blank" rel="noopener noreferrer">Extremadura</a></li>
+      <li><a href="https://www.sergas.gal/" target="_blank" rel="noopener noreferrer">Galicia</a></li>
+      <li><a href="https://www.ibsalut.es/" target="_blank" rel="noopener noreferrer">Illes Balears</a></li>
+      <li><a href="https://www.riojasalud.es/" target="_blank" rel="noopener noreferrer">La Rioja</a></li>
+      <li><a href="https://www.comunidad.madrid/salud/cita-sanitaria" target="_blank" rel="noopener noreferrer">Madrid</a></li>
+      <li><a href="https://www.murciasalud.es/" target="_blank" rel="noopener noreferrer">Murcia</a></li>
+      <li><a href="https://www.navarra.es/es/tramites/on/-/line/cita-previa-en-el-centro-de-salud" target="_blank" rel="noopener noreferrer">Navarra</a></li>
+      <li><a href="https://www.osakidetza.euskadi.eus/" target="_blank" rel="noopener noreferrer">País Vasco</a></li>
+    </ul>
+    <h3>Aplicaciones oficiales</h3>
+    <ul class="enlaces">
+      <li><a href="https://firmaelectronica.gob.es/descargas" target="_blank" rel="noopener noreferrer">AutoFirma</a><span>Para firmar dentro de las webs de la Administración</span></li>
+      <li><a href="https://www.sede.fnmt.gob.es/descargas/descarga-software" target="_blank" rel="noopener noreferrer">Programas de la FNMT</a><span>Configurador y controlador del DNI</span></li>
+      <li><a href="https://administracion.gob.es/informacion/aplicaciones-moviles-para-la-ciudadania" target="_blank" rel="noopener noreferrer">Apps para el móvil</a><span>Catálogo oficial: MiDNI, miDGT, Cl@ve, Carpeta Ciudadana…</span></li>
+    </ul>
+    </div>
+    <h3>¿La web no ve tu DNI?</h3>
+    <p>En Windows, usa Chrome o Edge. En Linux hay que registrar el controlador en Firefox una vez. Busca «FNMT y DNIe: registrar módulo PKCS#11» en el menú de aplicaciones y sigue la guía.</p>
+  </section>
+
+  <section id="detalles" hidden>
+    <h2>Actividad y detalles técnicos</h2>
+    <h3>Actividad de esta sesión</h3>
+    <p class="nota">Solo está en esta pestaña. Al cerrarla se borra.</p>
+    <ul id="actividad"></ul>
+    <button type="button" class="enlace" id="releer">Volver a leer la tarjeta</button>
+    <div id="tecnico"></div>
+    <h2 class="segundo">API para desarrolladores</h2>
+    <p>La API local está protegida por token de sesión y solo escucha en este equipo. No es una API pública de organismos ni ofrece acceso a expedientes personales.</p>
+    <details>
+      <summary>Rutas disponibles en esta aplicación</summary>
+      <dl class="api-lista">
+        <dt><code>GET /api/estado</code></dt><dd>Estado de lectores y tarjetas conectados.</dd>
+        <dt><code>GET /api/organismos?buscar=...</code></dt><dd>Catálogo local de portales oficiales y comunidades.</dd>
+        <dt><code>POST /api/documento</code></dt><dd>Revisión local del PDF que se va a firmar.</dd>
+        <dt><code>POST /api/firmar</code></dt><dd>Firma PAdES con una tarjeta DNIe conectada.</dd>
+        <dt><code>POST /api/comprobar</code></dt><dd>Validación local de firmas PDF.</dd>
+        <dt><code>POST /api/qr</code></dt><dd>Lectura local de un QR para identificar el dominio.</dd>
+      </dl>
+      <p class="nota">No compartas el token ni expongas esta API a Internet. Contratos, campos y límites pueden cambiar entre versiones.</p>
+    </details>
+  </section>
+
+  <section id="pin" hidden>
+    <h2>Cambia el PIN de tu DNI</h2>
+    <p class="aviso">La vía oficial es la máquina de la comisaría, sin cita. Este cambio con tu lector aún no está probado con un DNI real y tu tarjeta puede rechazarlo.</p>
+    <p>El PIN está dentro del chip. Lo cambias aquí una vez y vale en todos tus ordenadores y lectores.</p>
+    <form id="form-pin" autocomplete="off">
+      <label>PIN actual <input type="password" id="pin-actual" autocomplete="one-time-code" minlength="4" maxlength="16" required></label>
+      <label>PIN nuevo <input type="password" id="pin-nuevo" autocomplete="one-time-code" minlength="12" maxlength="16" aria-describedby="regla" required></label>
+      <p id="regla" class="nota">De 12 a 16 letras, números o símbolos. No uses tu fecha de nacimiento ni tu número de DNI.</p>
+      <label>Repite el PIN nuevo <input type="password" id="pin-repetido" autocomplete="one-time-code" minlength="12" maxlength="16" required></label>
+      <label class="marca peligro" data-ultimo hidden><input type="checkbox"> Entiendo que es mi último intento de PIN</label>
+      <button class="principal" id="boton-pin">Cambiar PIN</button>
+    </form>
+    <p id="error-pin" class="error" role="alert"></p>
+    <p id="ok-pin" class="ok" role="status"></p>
+    <h2 class="segundo">Pide también tu huella, tu cara o el PIN del equipo</h2>
+    <p>Un segundo candado: además del PIN del DNI, cada firma pedirá que la confirmes con Windows Hello, Touch ID o una llave USB. Según cómo lo tengas configurado, será con huella, cara o el PIN del equipo.</p>
+    <p id="bio-estado" class="veredicto" role="status"></p>
+    <button type="button" class="principal" id="bio-boton" hidden></button>
+    <p id="error-bio" class="error" role="alert"></p>
+    <p class="nota">Tu huella no sale del sensor ni la guarda este programa. No sustituye al PIN del DNI: el chip lo sigue exigiendo.</p>
+    <h3>¿No recuerdas el PIN?</h3>
+    <p>No pruebes: a los 3 fallos se bloquea. Ve con tu DNI a una comisaría donde lo expidan y crea uno nuevo con tu huella en la máquina.</p>
+  </section>
+
+  <section id="ayuda" hidden>
+    <h2>Ayuda</h2>
+    <h3>¿Dónde funciona?</h3>
+    <p>En Windows 10 y 11, Linux (Ubuntu, Debian, Fedora y openSUSE), Mac con chip de Apple y Android 8 o posterior. En iPhone y iPad no hay versión.</p>
+    <h3>¿Qué lector compro?</h3>
+    <p>Uno USB de contacto cuya ficha diga «DNIe 4.0». Algunos modelos baratos solo leen los DNI antiguos. En el ordenador hace falta además el controlador oficial, que pone el instalador.</p>
+    <h3>No detecta mi DNI</h3>
+    <p>Mete primero el lado del chip, hasta el fondo. Si sigue igual, saca el DNI, desconecta el lector, espera cinco segundos y vuelve a conectarlo.</p>
+    <h3>Se queda en «Firmando…»</h3>
+    <p>El controlador oficial abre una ventana para que autorices la firma. Puede quedar detrás del navegador: búscala y pulsa Permitir.</p>
+    <h3>He perdido el DNI</h3>
+    <p>Denúncialo cuanto antes en la Policía para que anulen sus certificados.</p>
+    <h3>¿Es un programa oficial?</h3>
+    <p>No. Es un proyecto independiente que usa el controlador oficial de la FNMT. La Policía nunca te pedirá el PIN por teléfono, correo o mensaje.</p>
+  </section>
+</main>
+</body>
+</html>
